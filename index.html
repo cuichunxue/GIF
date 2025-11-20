@@ -13,6 +13,7 @@
             box-sizing: border-box;
         }
 
+```
     body {
         font-family: 'Segoe UI', 'Yu Gothic', 'Meiryo', sans-serif;
         background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
@@ -154,7 +155,7 @@
 
     .preview-image-container {
         width: 100%;
-        padding-top: 100%; /* 正方形を保つ */
+        padding-top: 100%;
         position: relative;
         background: white;
     }
@@ -206,6 +207,12 @@
     .btn-icon:hover {
         background: #5568d3;
         transform: scale(1.1);
+    }
+
+    .btn-icon:disabled {
+        background: #ccc;
+        cursor: not-allowed;
+        transform: none;
     }
 
     .btn-icon.remove {
@@ -557,6 +564,7 @@
         }
     }
 </style>
+```
 
 </head>
 <body>
@@ -564,6 +572,7 @@
         <h1>📸 前後比較GIFメーカー（Teams共有用）</h1>
         <p class="subtitle">Before / After の比較画像をアニメGIFで作成 - 5MB以下で最適化</p>
 
+```
     <!-- 使い方情報 -->
     <div class="info-box">
         <h3>🎯 使い方</h3>
@@ -619,11 +628,11 @@
 
             <div class="setting-item">
                 <div class="setting-label">
-                    <span>🎨 品質</span>
+                    <span>🎨 品質（低い=高圧縮）</span>
                     <span class="setting-value" id="qualityValue">10</span>
                 </div>
-                <input type="range" id="qualitySlider" min="1" max="20" step="1" value="10">
-                <input type="number" id="qualityInput" min="1" max="20" step="1" value="10" placeholder="1-20">
+                <input type="range" id="qualitySlider" min="5" max="30" step="1" value="10">
+                <input type="number" id="qualityInput" min="5" max="30" step="1" value="10" placeholder="5-30">
             </div>
         </div>
 
@@ -702,8 +711,8 @@
     </div>
 </div>
 
-<!-- gif.js ライブラリ -->
-<script src="https://cdn.jsdelivr.net/npm/gif.js@0.2.0/dist/gif.js"></script>
+<!-- gifshot ライブラリ（より安定したライブラリに変更） -->
+<script src="https://cdn.jsdelivr.net/npm/gifshot@0.4.5/dist/gifshot.min.js"></script>
 
 <script>
     // ========== グローバル変数 ==========
@@ -828,6 +837,7 @@
         }
 
         // 画像を読み込む
+        let loadedCount = 0;
         imageFiles.forEach(file => {
             const reader = new FileReader();
             reader.onload = (event) => {
@@ -840,15 +850,25 @@
                         width: img.width,
                         height: img.height
                     });
-                    updatePreview();
-                    updateButtons();
+                    loadedCount++;
+                    if (loadedCount === imageFiles.length) {
+                        updatePreview();
+                        updateButtons();
+                        showMessage(`${imageFiles.length}枚の画像を読み込みました`, 'success');
+                    }
+                };
+                img.onerror = () => {
+                    showMessage(`画像の読み込みに失敗しました: ${file.name}`, 'error');
                 };
                 img.src = event.target.result;
+            };
+            reader.onerror = () => {
+                showMessage(`ファイルの読み込みに失敗しました: ${file.name}`, 'error');
             };
             reader.readAsDataURL(file);
         });
 
-        // 入力をリセット（同じファイルを再選択可能にする）
+        // 入力をリセット
         fileInput.value = '';
     }
 
@@ -961,6 +981,7 @@
         uploadedImages.splice(index, 1);
         updatePreview();
         updateButtons();
+        showMessage('画像を削除しました', 'info');
     }
 
     /**
@@ -973,6 +994,8 @@
 
         if (hasImages) {
             updateEstimate();
+        } else {
+            sizeEstimate.classList.remove('show');
         }
     }
 
@@ -990,12 +1013,13 @@
         const width = parseInt(widthInput.value) || 800;
         const frameCount = uploadedImages.length;
         const quality = parseInt(qualityInput.value) || 10;
-        const duration = parseFloat(durationInput.value) || 1.0;
 
-        // 概算計算（実際のサイズとは異なる場合があります）
-        // GIFのサイズは画像の複雑さに大きく依存するため、あくまで目安
-        const estimatedBytesPerFrame = (width * width * 0.5) / quality;
-        const totalBytes = estimatedBytesPerFrame * frameCount;
+        // 概算計算（経験則に基づく）
+        // sampleInterval が品質パラメータ
+        const pixelsPerFrame = width * width;
+        const bytesPerPixel = 0.3 / quality; // 品質が低いほど圧縮率が高い
+        const estimatedBytesPerFrame = pixelsPerFrame * bytesPerPixel;
+        const totalBytes = estimatedBytesPerFrame * frameCount * 1.2; // 20%のオーバーヘッド
         const sizeMB = totalBytes / (1024 * 1024);
 
         document.getElementById('estimatedSize').textContent = sizeMB.toFixed(2) + ' MB';
@@ -1009,12 +1033,12 @@
             sizeEstimate.classList.add('warning');
             document.getElementById('estimateTitle').textContent = '⚠️ ファイルサイズ警告';
             document.getElementById('estimateMessage').innerHTML = `
-                <p style="margin-top: 10px; font-weight: bold;">
+                <p style="margin-top: 10px; font-weight: bold; color: #d32f2f;">
                     推定サイズが5MBを超えています。以下の調整を検討してください：
                 </p>
                 <ul style="margin-top: 10px; margin-left: 20px;">
-                    <li>横幅サイズを小さくする（推奨: 600-700px）</li>
-                    <li>品質を下げる（推奨: 5-8）</li>
+                    <li>横幅サイズを小さくする（推奨: 600px）</li>
+                    <li>品質を下げる（推奨: 15-20）</li>
                     <li>画像の枚数を減らす</li>
                 </ul>
             `;
@@ -1022,7 +1046,7 @@
             sizeEstimate.classList.add('success');
             document.getElementById('estimateTitle').textContent = '✅ ファイルサイズ見積もり';
             document.getElementById('estimateMessage').innerHTML = `
-                <p style="margin-top: 10px; color: #2e7d32;">
+                <p style="margin-top: 10px; color: #2e7d32; font-weight: bold;">
                     推定サイズは5MB以下です。この設定でGIFを生成できます。
                 </p>
             `;
@@ -1034,28 +1058,30 @@
      */
     function estimateSize() {
         updateEstimate();
-        showMessage('サイズ見積もりを更新しました', 'success');
+        showMessage('サイズ見積もりを更新しました', 'info');
     }
 
     // ========== GIF生成 ==========
 
     /**
-     * GIFを生成
+     * GIFを生成（gifshotライブラリを使用）
      */
     async function generateGIF() {
-        // 5MB超過チェック
+        // サイズチェック
         const width = parseInt(widthInput.value) || 800;
         const frameCount = uploadedImages.length;
         const quality = parseInt(qualityInput.value) || 10;
         const duration = parseFloat(durationInput.value) || 1.0;
 
-        const estimatedBytesPerFrame = (width * width * 0.5) / quality;
-        const totalBytes = estimatedBytesPerFrame * frameCount;
+        const pixelsPerFrame = width * width;
+        const bytesPerPixel = 0.3 / quality;
+        const estimatedBytesPerFrame = pixelsPerFrame * bytesPerPixel;
+        const totalBytes = estimatedBytesPerFrame * frameCount * 1.2;
         const sizeMB = totalBytes / (1024 * 1024);
 
-        if (sizeMB > 5.5) { // 少し余裕を持たせる
+        if (sizeMB > 6) {
             showMessage(
-                '設定を見直してください: 推定サイズが5MBを大きく超えています。横幅サイズ、品質、または画像枚数を調整してください。',
+                '設定を見直してください: 推定サイズが5MBを大きく超えています（' + sizeMB.toFixed(2) + ' MB）。横幅サイズ、品質、または画像枚数を調整してください。',
                 'error'
             );
             return;
@@ -1071,38 +1097,61 @@
 
             // 画像を処理
             updateProgress(10, '画像を処理中...');
-            const frames = await processImages(uploadedImages, width);
+            const imageDataURLs = await processImages(uploadedImages, width);
 
             // GIF生成
-            updateProgress(30, 'GIFを生成中... (時間がかかる場合があります)');
-            const gifBlob = await createGIF(frames, duration, quality);
+            updateProgress(30, 'GIFを生成中... (数秒かかります)');
 
-            // サイズチェック
-            const actualSizeMB = gifBlob.size / (1024 * 1024);
-            updateProgress(90, 'ファイルを最適化中...');
-
-            if (actualSizeMB > 5) {
-                showMessage(
-                    `生成されたGIFが5MBを超えました（${actualSizeMB.toFixed(2)} MB）。設定を調整して再度お試しください。`,
-                    'warning'
-                );
-                progressContainer.classList.remove('show');
-                generateBtn.disabled = false;
-                estimateBtn.disabled = false;
-                return;
-            }
-
-            // 完了
-            updateProgress(100, '完了！');
-            displayResult(gifBlob, width, frameCount, duration);
-
-            setTimeout(() => {
-                progressContainer.classList.remove('show');
-            }, 500);
+            gifshot.createGIF({
+                images: imageDataURLs,
+                gifWidth: width,
+                gifHeight: width,
+                interval: duration,
+                numFrames: imageDataURLs.length,
+                frameDuration: duration,
+                sampleInterval: quality, // 品質パラメータ（低いほど高品質）
+                numWorkers: 2,
+            }, function(obj) {
+                if (!obj.error) {
+                    updateProgress(90, 'ファイルを最適化中...');
+                    
+                    // Base64からBlobに変換
+                    const base64 = obj.image.split(',')[1];
+                    const binary = atob(base64);
+                    const array = [];
+                    for (let i = 0; i < binary.length; i++) {
+                        array.push(binary.charCodeAt(i));
+                    }
+                    const blob = new Blob([new Uint8Array(array)], { type: 'image/gif' });
+                    
+                    const actualSizeMB = blob.size / (1024 * 1024);
+                    
+                    if (actualSizeMB > 5) {
+                        showMessage(
+                            `生成されたGIFが5MBを超えました（${actualSizeMB.toFixed(2)} MB）。設定を調整して再度お試しください。横幅を小さくするか、品質を下げてください。`,
+                            'warning'
+                        );
+                        progressContainer.classList.remove('show');
+                        generateBtn.disabled = false;
+                        estimateBtn.disabled = false;
+                        return;
+                    }
+                    
+                    // 完了
+                    updateProgress(100, '完了！');
+                    displayResult(obj.image, blob, width, frameCount, duration);
+                    
+                    setTimeout(() => {
+                        progressContainer.classList.remove('show');
+                    }, 500);
+                } else {
+                    throw new Error(obj.error);
+                }
+            });
 
         } catch (error) {
             console.error('GIF生成エラー:', error);
-            showMessage('GIF生成中にエラーが発生しました: ' + error.message, 'error');
+            showMessage('GIF生成中にエラーが発生しました: ' + error.message + ' - ブラウザをリロードして再度お試しください。', 'error');
             progressContainer.classList.remove('show');
             generateBtn.disabled = false;
             estimateBtn.disabled = false;
@@ -1113,7 +1162,7 @@
      * 画像を処理してキャンバスに描画
      */
     async function processImages(images, targetWidth) {
-        const frames = [];
+        const processedImages = [];
 
         for (let i = 0; i < images.length; i++) {
             const imgData = images[i];
@@ -1129,7 +1178,7 @@
                 width = targetWidth * aspectRatio;
             }
 
-            // キャンバス作成
+            // キャンバス作成（正方形）
             const canvas = document.createElement('canvas');
             canvas.width = targetWidth;
             canvas.height = targetWidth;
@@ -1139,65 +1188,26 @@
             ctx.fillStyle = '#FFFFFF';
             ctx.fillRect(0, 0, targetWidth, targetWidth);
 
-            // 画像を中央に配置
+            // 画像を中央に配置（アスペクト比維持）
             const x = (targetWidth - width) / 2;
             const y = (targetWidth - height) / 2;
             ctx.drawImage(img, x, y, width, height);
 
-            frames.push(canvas);
+            // Data URLに変換
+            processedImages.push(canvas.toDataURL('image/jpeg', 0.9));
 
             updateProgress(10 + (i / images.length) * 20, `画像処理中 ${i + 1}/${images.length}`);
         }
 
-        return frames;
-    }
-
-    /**
-     * gif.js を使用してGIFを生成
-     */
-    function createGIF(frames, duration, quality) {
-        return new Promise((resolve, reject) => {
-            const gif = new GIF({
-                workers: 2,
-                quality: quality,
-                workerScript: 'https://cdn.jsdelivr.net/npm/gif.js@0.2.0/dist/gif.worker.js',
-                width: frames[0].width,
-                height: frames[0].height,
-            });
-
-            // フレームを追加
-            frames.forEach(frame => {
-                gif.addFrame(frame, { delay: duration * 1000 });
-            });
-
-            // 進行状況
-            gif.on('progress', (progress) => {
-                const percent = 30 + Math.floor(progress * 60);
-                updateProgress(percent, `GIF生成中... ${Math.floor(progress * 100)}%`);
-            });
-
-            // 完了
-            gif.on('finished', (blob) => {
-                resolve(blob);
-            });
-
-            // エラー
-            gif.on('error', (error) => {
-                reject(error);
-            });
-
-            // レンダリング開始
-            gif.render();
-        });
+        return processedImages;
     }
 
     /**
      * 結果を表示
      */
-    function displayResult(blob, width, frameCount, duration) {
-        const url = URL.createObjectURL(blob);
-        resultImage.src = url;
-        downloadBtn.href = url;
+    function displayResult(dataURL, blob, width, frameCount, duration) {
+        resultImage.src = dataURL;
+        downloadBtn.href = dataURL;
 
         const sizeMB = (blob.size / (1024 * 1024)).toFixed(2);
         const sizeKB = (blob.size / 1024).toFixed(0);
@@ -1210,7 +1220,7 @@
         resultSection.classList.add('show');
         resultSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-        showMessage('GIFが正常に生成されました！', 'success');
+        showMessage(`GIFが正常に生成されました！（${sizeMB} MB）`, 'success');
 
         // ボタンを再有効化
         generateBtn.disabled = false;
@@ -1239,7 +1249,7 @@
         setTimeout(() => {
             message.classList.remove('show');
             setTimeout(() => message.remove(), 300);
-        }, 5000);
+        }, 6000);
     }
 
     /**
@@ -1266,13 +1276,18 @@
         qualityValue.textContent = '10';
 
         window.scrollTo({ top: 0, behavior: 'smooth' });
+        showMessage('リセットしました。新しいGIFを作成できます。', 'info');
     }
 
-    // グローバル関数として公開（HTML内のonclick属性から呼び出すため）
+    // グローバル関数として公開
     window.moveUp = moveUp;
     window.moveDown = moveDown;
     window.removeImage = removeImage;
+
+    // 初期化完了メッセージ
+    console.log('GIFメーカーが正常に読み込まれました');
 </script>
+```
 
 </body>
 </html>
